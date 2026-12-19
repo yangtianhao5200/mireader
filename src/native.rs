@@ -16,6 +16,8 @@ use crate::{app, ui};
 
 const APP_NAME: &core::ffi::CStr = c"墨阅";
 const APP_ICON: &core::ffi::CStr = c"/data/canopus/m.mireader/mireader_icon.bin";
+const ICON_FILE: &str = "mireader_icon.bin";
+const ICON_BYTES: &[u8] = include_bytes!("../assets/mireader_icon.bin");
 const PAGE_NAME: &[u8] = b"mireader\0";
 const MAGIC: u32 = 0x4d49_4552; // "MIER"
 
@@ -192,6 +194,13 @@ unsafe fn install_stage(ctx: *const ContextV1, stage: u32) -> Result<(), i32> {
                 (*page).on_ui_destroy = destroy_ui as *const () as *mut c_void;
                 firmware_back::install(page, system_back);
             }
+            // Package resources normally land in the module data dir. Write it
+            // again from the embedded copy if extraction did not happen, so the
+            // launcher icon path is always valid.
+            let c = ctx.cast::<canopus_abi::CanopusContext>();
+            if !unsafe { canopus_runtime::fs::exists(c, ICON_FILE) } {
+                let _ = unsafe { canopus_runtime::fs::write_all(c, ICON_FILE, ICON_BYTES) };
+            }
             let entries: [*mut c_void; 1] = [page.cast::<c_void>()];
             let icon = APP_ICON.as_ptr();
             let entry = AppEntryV1 {
@@ -236,7 +245,7 @@ pub static canopus_module_descriptor: ModuleDescriptorV1 = ModuleDescriptorV1 {
         | FLAG_REQUIRES_UI_DISPATCHER
         | FLAG_APP_UNREGISTER_REBOOT_REQUIRED,
     module_id: pack(b"mireader"),
-    module_version: pack(b"1.2.0"),
+    module_version: pack(b"1.2.1"),
     build_id: pack(b"aeris-ui-txt-reader"),
     target_id: pack(env!("CANOPUS_TARGET_ID").as_bytes()),
     prepare: Some(canopus_mod_prepare),

@@ -5,7 +5,7 @@
 ## 目标与版本
 
 - 唯一打包 target：`xiaomi-band-10-pro-3.101.043`（小米手环 10 Pro，固件 3.101.043）。
-- 本轮把原 C 原生 UI 模块重写为 **Rust `no_std` Canopus ABI 2 模块 + Aeris UI 组件库**，模块版本 `1.2.0` / `versionCode 4`。
+- 本轮把原 C 原生 UI 模块重写为 **Rust `no_std` Canopus ABI 2 模块 + Aeris UI 组件库**，模块版本 `1.2.1` / `versionCode 5`。
 - 依赖统一：
   - Canopus：`b12b70d35b74f7bfabb447517aa77afbc4dd2746`
   - Aeris UI：`749f67e5ffe85a80fcc1b67872469bfac38acfcd`，feature `band-10-pro`
@@ -49,9 +49,9 @@
   1. 安装 `clang lld llvm` 与 Rust 目标 `thumbv8m.main-none-eabi`、`wasm32-wasip2`；
   2. 从 Canopus `b12b70d3` 构建 `canopus` CLI；
   3. `make test`；
-  4. `canopus package --manifest Canopus.toml --build` 并校验 `dist/mireader-1.2.0.canopus`；
+  4. `canopus package --manifest Canopus.toml --build` 并校验 `dist/mireader-1.2.1.canopus`；
   5. 构建并打包传书插件 `dist/mireader-sender-1.1.0.abp`；
-  6. 上传 `mireader-1.2.0` artifact（`.canopus`、`.abp`、`mireader.elf`）。
+  6. 上传 `mireader-1.2.1` artifact（`.canopus`、`.abp`、`mireader.elf`）。
 - **构建产物以 GitHub Actions 本次运行上传的 artifact 为准，本文档不再粘贴本地 ELF/包哈希。**
 
 ## Skills 载入
