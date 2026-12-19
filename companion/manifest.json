@@ -1,0 +1,13 @@
+{
+  "name": "墨阅传书",
+  "icon": "icon.png",
+  "version": "1.1.0",
+  "description": "为小米手环上的墨阅原生应用发送 TXT，自动转换编码并校验 CRC32",
+  "author": "MiReader contributors",
+  "website": "https://example.invalid/mireader",
+  "api_level": 4,
+  "wasi_version": 2,
+  "runtime": "component",
+  "entry": "target/wasm32-wasip2/release/mireader_sender.wasm",
+  "permissions": ["device", "request", "canopusconnect.send", "canopusconnect.listen"]
+}

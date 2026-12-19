@@ -1,0 +1,21 @@
+schema = 1
+
+[module]
+id = "mireader"
+version = "1.1.0"
+version_code = 3
+kind = "target"
+language = "c"
+lifecycle = "removable"
+canopus_abi = "2"
+description = "Native TXT reader for Xiaomi Band 10 Pro with folders and CRC32-verified wireless transfer"
+
+[build]
+sources = ["src/mireader.c", "src/mr_text.c", "src/mr_protocol.c"]
+include_dirs = ["include"]
+
+[resources]
+files = ["assets/mireader_icon.bin"]
+
+[targets]
+include = ["xiaomi-band-10-pro-3.101.043"]

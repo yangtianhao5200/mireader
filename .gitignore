@@ -1,0 +1,8 @@
+build/
+dist/
+companion/target/
+companion/dist/
+__pycache__/
+*.pyc
+*.core
+core

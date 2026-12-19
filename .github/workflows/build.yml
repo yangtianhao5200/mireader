@@ -1,0 +1,67 @@
+name: build
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+
+      - name: Checkout Canopus CLI source
+        uses: actions/checkout@v4
+        with:
+          repository: AstralSightStudios/Canopus
+          ref: 48c426859c24e465af04bd35f2fe02ab97d69c29
+          path: .canopus-src
+
+      - name: Cache Canopus CLI build
+        uses: actions/cache@v4
+        with:
+          path: .canopus-cli-target
+          key: canopus-cli-${{ runner.os }}-48c426859c24e465af04bd35f2fe02ab97d69c29
+
+      - name: Build Canopus CLI
+        run: cargo build --manifest-path .canopus-src/Cargo.toml --release -p canopus-cli --target-dir "$PWD/.canopus-cli-target"
+
+      - name: Add Canopus CLI to PATH
+        run: echo "$PWD/.canopus-cli-target/release" >> "$GITHUB_PATH"
+
+      - name: Run host tests
+        run: make test
+
+      - name: Build and verify module package
+        run: |
+          canopus package --manifest Canopus.toml --build
+          canopus package verify dist/mireader-1.1.0.canopus
+
+      - name: Build companion plugin
+        run: |
+          cargo build --manifest-path companion/Cargo.toml --release --target wasm32-wasip2
+          python3 tools/package_companion.py
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: mireader-1.1.0
+          path: |
+            dist/mireader-1.1.0.canopus
+            dist/mireader-sender-1.1.0.abp
+            build/xiaomi-band-10-pro-3.101.043/mireader.elf
+          if-no-files-found: error
