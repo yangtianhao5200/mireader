@@ -1,5 +1,10 @@
 build/
 dist/
+target/
+.cache/
+.cargo/
+.canopus-src/
+.canopus-cli-target/
 companion/target/
 companion/dist/
 __pycache__/

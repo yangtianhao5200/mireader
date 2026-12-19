@@ -2,20 +2,19 @@ schema = 1
 
 [module]
 id = "mireader"
-version = "1.1.0"
-version_code = 3
+version = "1.2.0"
+version_code = 4
 kind = "target"
-language = "c"
+language = "rust"
 lifecycle = "removable"
 canopus_abi = "2"
-description = "Native TXT reader for Xiaomi Band 10 Pro with folders and CRC32-verified wireless transfer"
+description = "Native TXT reader for Xiaomi Band 10 Pro with Aeris UI"
 
 [build]
-sources = ["src/mireader.c", "src/mr_text.c", "src/mr_protocol.c"]
-include_dirs = ["include"]
-
-[resources]
-files = ["assets/mireader_icon.bin"]
+sources = ["Cargo.toml"]
 
 [targets]
 include = ["xiaomi-band-10-pro-3.101.043"]
+
+[resources]
+files = ["assets/mireader_icon.bin"]

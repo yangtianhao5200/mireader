@@ -22,20 +22,22 @@ jobs:
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
-          targets: wasm32-wasip2
+          targets: |
+            thumbv8m.main-none-eabi
+            wasm32-wasip2
 
       - name: Checkout Canopus CLI source
         uses: actions/checkout@v4
         with:
           repository: AstralSightStudios/Canopus
-          ref: 48c426859c24e465af04bd35f2fe02ab97d69c29
+          ref: b12b70d35b74f7bfabb447517aa77afbc4dd2746
           path: .canopus-src
 
       - name: Cache Canopus CLI build
         uses: actions/cache@v4
         with:
           path: .canopus-cli-target
-          key: canopus-cli-${{ runner.os }}-48c426859c24e465af04bd35f2fe02ab97d69c29
+          key: canopus-cli-${{ runner.os }}-b12b70d35b74f7bfabb447517aa77afbc4dd2746
 
       - name: Build Canopus CLI
         run: cargo build --manifest-path .canopus-src/Cargo.toml --release -p canopus-cli --target-dir "$PWD/.canopus-cli-target"
@@ -49,7 +51,7 @@ jobs:
       - name: Build and verify module package
         run: |
           canopus package --manifest Canopus.toml --build
-          canopus package verify dist/mireader-1.1.0.canopus
+          canopus package verify dist/mireader-1.2.0.canopus
 
       - name: Build companion plugin
         run: |
@@ -59,9 +61,9 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: mireader-1.1.0
+          name: mireader-1.2.0
           path: |
-            dist/mireader-1.1.0.canopus
+            dist/mireader-1.2.0.canopus
             dist/mireader-sender-1.1.0.abp
             build/xiaomi-band-10-pro-3.101.043/mireader.elf
           if-no-files-found: error

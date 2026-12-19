@@ -1,0 +1,28 @@
+[package]
+name = "mireader"
+version = "1.2.0"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib"]
+
+[features]
+default = []
+device = [
+    "dep:aeris-ui",
+    "dep:canopus-target-private",
+    "aeris-ui/band-10-pro",
+    "canopus-target-private/target-xiaomi-band-10-pro-3-101-043",
+]
+
+[dependencies]
+canopus-abi = { git = "https://github.com/AstralSightStudios/Canopus.git", rev = "b12b70d35b74f7bfabb447517aa77afbc4dd2746" }
+canopus-runtime = { git = "https://github.com/AstralSightStudios/Canopus.git", rev = "b12b70d35b74f7bfabb447517aa77afbc4dd2746" }
+canopus-target-private = { git = "https://github.com/AstralSightStudios/Canopus.git", rev = "b12b70d35b74f7bfabb447517aa77afbc4dd2746", optional = true, default-features = false }
+aeris-ui = { git = "https://github.com/ClaralightDesign/Aeris-UI.git", rev = "749f67e5ffe85a80fcc1b67872469bfac38acfcd", optional = true }
+
+[profile.release]
+panic = "abort"
+opt-level = "z"
+lto = "thin"
+codegen-units = 1
