@@ -7,7 +7,7 @@ use core::{
     sync::atomic::{AtomicBool, AtomicU32, Ordering},
 };
 
-use aeris_ui::device::router::firmware_back;
+use aeris_ui::device::router::{firmware_back, RouteError};
 use canopus_abi::*;
 use canopus_runtime::{launcher, status_put_u32, status_writer_publish};
 use canopus_target_private::firmware_page_descriptor;
@@ -42,6 +42,7 @@ pub extern "C" fn canopus_mod_prepare(ctx: *const ContextV1) -> i32 {
     app::set_context(ctx);
     unsafe { aeris_ui::device::set_context(ctx.cast::<canopus_abi::CanopusContext>()) };
     ACTIVE.store(false, Ordering::Release);
+    READY.store(false, Ordering::Release);
     LAST_ERROR.store(0, Ordering::Release);
     0
 }
@@ -66,7 +67,11 @@ extern "C" fn activate(ctx: *const ContextV1) -> i32 {
     0
 }
 
-extern "C" fn deactivate(_ctx: *const ContextV1) -> i32 {
+extern "C" fn deactivate(ctx: *const ContextV1) -> i32 {
+    if !ctx.is_null() {
+        app::set_context(ctx);
+        unsafe { aeris_ui::device::set_context(ctx.cast::<canopus_abi::CanopusContext>()) };
+    }
     ACTIVE.store(false, Ordering::Release);
     READY.store(false, Ordering::Release);
     ui::shutdown();
@@ -102,6 +107,18 @@ unsafe extern "C" fn signal(
     0
 }
 
+fn route_error_code(error: RouteError) -> u32 {
+    match error {
+        RouteError::Inactive => 1,
+        RouteError::Busy => 2,
+        RouteError::StackFull => 3,
+        RouteError::NoMemory => 4,
+        RouteError::SystemUnavailable => 5,
+        RouteError::Mount(code) => 0x100u32.wrapping_add(code as u32),
+        RouteError::System(code) => 0x200u32.wrapping_add(code as u32),
+    }
+}
+
 extern "C" fn create(
     page: *mut firmware_page_descriptor,
     root: *mut c_void,
@@ -110,14 +127,20 @@ extern "C" fn create(
     if !page_index(page) || root.is_null() {
         return -1;
     }
-    unsafe {
-        *addr_of_mut!(LIVE) = page;
-        *addr_of_mut!(FOREGROUND) = page;
-    }
     match ui::mount(root, page) {
-        Ok(()) => 0,
-        Err(_) => {
-            LAST_ERROR.store(1, Ordering::Release);
+        Ok(()) => {
+            unsafe {
+                *addr_of_mut!(LIVE) = page;
+                *addr_of_mut!(FOREGROUND) = page;
+            }
+            0
+        }
+        Err(error) => {
+            LAST_ERROR.store(1 + route_error_code(error), Ordering::Release);
+            unsafe {
+                *addr_of_mut!(LIVE) = null_mut();
+                *addr_of_mut!(FOREGROUND) = null_mut();
+            }
             -1
         }
     }
@@ -198,11 +221,19 @@ unsafe fn install_stage(ctx: *const ContextV1, stage: u32) -> Result<(), i32> {
             // again from the embedded copy if extraction did not happen, so the
             // launcher icon path is always valid.
             let c = ctx.cast::<canopus_abi::CanopusContext>();
-            if !unsafe { canopus_runtime::fs::exists(c, ICON_FILE) } {
-                let _ = unsafe { canopus_runtime::fs::write_all(c, ICON_FILE, ICON_BYTES) };
+            let icon_ok = || {
+                canopus_runtime::fs::stat(c, ICON_FILE)
+                    .is_ok_and(|stat| stat.size as usize == ICON_BYTES.len())
+            };
+            if !icon_ok() {
+                let _ = app::write_file(ICON_FILE, ICON_BYTES);
             }
+            let icon = if icon_ok() {
+                APP_ICON.as_ptr()
+            } else {
+                core::ptr::null()
+            };
             let entries: [*mut c_void; 1] = [page.cast::<c_void>()];
-            let icon = APP_ICON.as_ptr();
             let entry = AppEntryV1 {
                 struct_size: size_of::<AppEntryV1>() as u32,
                 label: APP_NAME.as_ptr(),
@@ -245,7 +276,7 @@ pub static canopus_module_descriptor: ModuleDescriptorV1 = ModuleDescriptorV1 {
         | FLAG_REQUIRES_UI_DISPATCHER
         | FLAG_APP_UNREGISTER_REBOOT_REQUIRED,
     module_id: pack(b"mireader"),
-    module_version: pack(b"1.2.1"),
+    module_version: pack(b"1.2.2"),
     build_id: pack(b"aeris-ui-txt-reader"),
     target_id: pack(env!("CANOPUS_TARGET_ID").as_bytes()),
     prepare: Some(canopus_mod_prepare),

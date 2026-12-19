@@ -5,7 +5,7 @@
 ## 目标与版本
 
 - 唯一打包 target：`xiaomi-band-10-pro-3.101.043`（小米手环 10 Pro，固件 3.101.043）。
-- 本轮把原 C 原生 UI 模块重写为 **Rust `no_std` Canopus ABI 2 模块 + Aeris UI 组件库**，模块版本 `1.2.1` / `versionCode 5`。
+- 本轮把原 C 原生 UI 模块重写为 **Rust `no_std` Canopus ABI 2 模块 + Aeris UI 组件库**，模块版本 `1.2.2` / `versionCode 6`。
 - 依赖统一：
   - Canopus：`b12b70d35b74f7bfabb447517aa77afbc4dd2746`
   - Aeris UI：`749f67e5ffe85a80fcc1b67872469bfac38acfcd`，feature `band-10-pro`
@@ -14,7 +14,7 @@
 ## 本轮 Aeris UI 重写内容
 
 - **模块入口**：Rust `staticlib`，`#![no_std]`，`canopus_module_descriptor` 使用 `FLAG_HAS_NATIVE_APP | FLAG_NATIVE_APP_STANDALONE | FLAG_REGISTERS_LAUNCHER_ENTRY | FLAG_REQUIRES_UI_DISPATCHER | FLAG_APP_UNREGISTER_REBOOT_REQUIRED`；stage 1 注册单个 10 Pro `firmware_page_descriptor` 与 Launcher 应用“墨阅”，stage 2 置 READY。
-- **Aeris 初始化**：`prepare/activate` 调用 `device::set_context`；页面创建前调用 `device::assets::ensure()` 解包 Aeris 位图资源；未启用不需要的字体图集。
+- **Aeris 初始化**：`prepare/activate` 调用 `device::set_context`；页面创建时以尽力而为方式调用 `device::assets::ensure()` 与 `ensure_fonts()` 解包 Aeris 位图与字体资源，资源写入失败不再让 `on_create` 返回 `-1` 触发固件兜底页，组件降级为纯文本渲染并在下次启动重试。
 - **路由与动画**：页面内使用 `Router<5>`（Home/Library/Reader/Transfer/Settings），自定义路由以 `SwipeBack::Interactive` 提供交互式右滑返回、push/pop 位移淡出与标题动画；接入 `firmware_back` 完成阶段回调处理系统返回。
 - **组件清单**：
   - `HeaderBar`（Home 使用 `Top + large_title` 滚动折叠；子页使用 `Navigation` 返回）；
@@ -49,9 +49,9 @@
   1. 安装 `clang lld llvm` 与 Rust 目标 `thumbv8m.main-none-eabi`、`wasm32-wasip2`；
   2. 从 Canopus `b12b70d3` 构建 `canopus` CLI；
   3. `make test`；
-  4. `canopus package --manifest Canopus.toml --build` 并校验 `dist/mireader-1.2.1.canopus`；
+  4. `canopus package --manifest Canopus.toml --build` 并校验 `dist/mireader-1.2.2.canopus`；
   5. 构建并打包传书插件 `dist/mireader-sender-1.1.0.abp`；
-  6. 上传 `mireader-1.2.1` artifact（`.canopus`、`.abp`、`mireader.elf`）。
+  6. 上传 `mireader-1.2.2` artifact（`.canopus`、`.abp`、`mireader.elf`）。
 - **构建产物以 GitHub Actions 本次运行上传的 artifact 为准，本文档不再粘贴本地 ELF/包哈希。**
 
 ## Skills 载入

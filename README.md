@@ -54,9 +54,9 @@ CI 由 GitHub Actions 自动完成，不在本地保留打包流程。工作流 
 1. 安装 `clang/lld/llvm`、Rust `thumbv8m.main-none-eabi` 与 `wasm32-wasip2` 目标；
 2. 从官方 Canopus 修订 `b12b70d3` 构建 `canopus` CLI；
 3. `make test`：Rust 单元测试（UTF-8 分块、MRT1 帧/CRC/路径、排序）、Python 协议/图标回归、AstroBox 插件单元测试；
-4. `canopus package --manifest Canopus.toml --build` 并 `canopus package verify dist/mireader-1.2.1.canopus`；
+4. `canopus package --manifest Canopus.toml --build` 并 `canopus package verify dist/mireader-1.2.2.canopus`；
 5. 构建并打包 `dist/mireader-sender-1.1.0.abp`；
-6. 上传 `mireader-1.2.1.canopus`、`mireader-sender-1.1.0.abp` 与 `mireader.elf` 构建产物。
+6. 上传 `mireader-1.2.2.canopus`、`mireader-sender-1.1.0.abp` 与 `mireader.elf` 构建产物。
 
 本地产物目录 `dist/` 中既有的 9 Pro 1.0.x / 10 Pro 1.1.0 回退包继续保留，不会被新版本覆盖。
 
@@ -75,7 +75,7 @@ CI 由 GitHub Actions 自动完成，不在本地保留打包流程。工作流 
 
 ```
 Cargo.toml / Cargo.lock   Rust no_std 模块与 Aeris UI 依赖
-Canopus.toml              10 Pro 3.101.043 target、版本 1.2.1 / versionCode 5
+Canopus.toml              10 Pro 3.101.043 target、版本 1.2.2 / versionCode 6
 src/lib.rs                模块入口与纯逻辑模块
 src/native.rs             Canopus 描述符、Launcher 原生页面与生命周期
 src/app.rs                文件系统、书库、阅读进度、KV、亮屏锁、MRT1 传输

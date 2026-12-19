@@ -93,11 +93,6 @@ fn copy_cstr(src: &str, dst: &mut [u8]) -> usize {
     n
 }
 
-fn label_str(parent: Obj, text: &str, x: i32, y: i32, w: i32, h: i32, color: u32, font: Font) -> Obj {
-    let buf: [u8; 256] = cbytes(text);
-    unsafe { lv::label(parent, &buf[..text.len().min(255) + 1], x, y, w, h, color, font) }
-}
-
 fn push_route(route: Route) {
     let _ = router().push(route, RouteMode::Custom(SwipeBack::Interactive));
 }
@@ -231,7 +226,6 @@ extern "C" fn tick_cb(_timer: Obj) {
 // ---- Route state structs ------------------------------------------------
 
 struct HomeState {
-    layers: RouteLayers,
     scroll: Obj,
     header: HeaderBar,
     cards: [Obj; 6],
@@ -239,9 +233,7 @@ struct HomeState {
 }
 
 struct ReaderState {
-    layers: RouteLayers,
     scroll: Obj,
-    header: HeaderBar,
     label: Obj,
     progress: Option<ProgressBar>,
     prev_btn: Obj,
@@ -249,7 +241,6 @@ struct ReaderState {
 }
 
 struct TransferState {
-    layers: RouteLayers,
     scroll: Obj,
     header: HeaderBar,
     objects: [Obj; 16],
@@ -260,11 +251,6 @@ struct TransferState {
 }
 
 struct SettingsState {
-    layers: RouteLayers,
-    scroll: Obj,
-    header: HeaderBar,
-    wake_card: Obj,
-    haptic_card: Obj,
     wake_choice: Option<Choice>,
     haptic_choice: Option<Choice>,
     slider: Option<SteppedSlider>,
@@ -274,7 +260,6 @@ struct SettingsState {
 struct LibraryState {
     layers: RouteLayers,
     scroll: Obj,
-    header: HeaderBar,
     toolbar: [Obj; 3],
     rows: [Obj; LIB_WINDOW],
     row_count: usize,
@@ -470,7 +455,6 @@ unsafe fn mount_home(layers: RouteLayers) -> Result<Option<RouteTitle>, i32> {
     let title = header.route_title();
     unsafe {
         *addr_of_mut!(HOME) = Some(HomeState {
-            layers,
             scroll,
             header,
             cards: [null_mut(); 6],
@@ -563,9 +547,12 @@ unsafe fn reload_reader_label() {
     unsafe {
         let a = app();
         let text = a.book.text();
-        lvx_label_set_text(r.label, a.book.text.as_ptr());
-        let height = crate::text::wrapped_height(text, 308, READER_FONT_PX, READER_LINE_H).max(80);
-        lvx_object_set_size(r.label, 308, height);
+        if !r.label.is_null() {
+            lvx_label_set_text(r.label, a.book.text.as_ptr());
+            let height =
+                crate::text::wrapped_height(text, 308, READER_FONT_PX, READER_LINE_H).max(80);
+            lvx_object_set_size(r.label, 308, height);
+        }
         lvx_object_scroll_to_y(r.scroll, a.book.scroll, 0);
         update_reader_controls();
     }
@@ -578,6 +565,12 @@ extern "C" fn reader_prev_cb(_event: Obj) {
     if app::prev_page().is_ok() {
         app::tick();
         unsafe { reload_reader_label() };
+    } else {
+        overlay_feedback(
+            confirmation_overlay::Style::Error,
+            c"无法翻到上一页",
+            Some(c"文件可能已被移动或删除，请返回书库重试。"),
+        );
     }
 }
 
@@ -592,6 +585,12 @@ extern "C" fn reader_next_cb(_event: Obj) {
     if app::next_page().is_ok() {
         app::tick();
         unsafe { reload_reader_label() };
+    } else {
+        overlay_feedback(
+            confirmation_overlay::Style::Error,
+            c"无法翻到下一页",
+            Some(c"文件可能已被移动或删除，请返回书库重试。"),
+        );
     }
 }
 
@@ -686,9 +685,7 @@ unsafe fn mount_reader(layers: RouteLayers) -> Result<Option<RouteTitle>, i32> {
     let title = header.route_title();
     unsafe {
         *addr_of_mut!(READER) = Some(ReaderState {
-            layers,
             scroll,
-            header,
             label,
             progress,
             prev_btn,
@@ -981,7 +978,6 @@ unsafe fn mount_transfer(layers: RouteLayers) -> Result<Option<RouteTitle>, i32>
     let title = header.route_title();
     unsafe {
         *addr_of_mut!(TRANSFER) = Some(TransferState {
-            layers,
             scroll,
             header,
             objects: [null_mut(); 16],
@@ -1203,11 +1199,6 @@ unsafe fn mount_settings(layers: RouteLayers) -> Result<Option<RouteTitle>, i32>
     let title = header.route_title();
     unsafe {
         *addr_of_mut!(SETTINGS) = Some(SettingsState {
-            layers,
-            scroll,
-            header,
-            wake_card,
-            haptic_card,
             wake_choice,
             haptic_choice,
             slider,
@@ -1656,7 +1647,6 @@ unsafe fn mount_library(layers: RouteLayers) -> Result<Option<RouteTitle>, i32> 
         *addr_of_mut!(LIBRARY) = Some(LibraryState {
             layers,
             scroll,
-            header,
             toolbar: [null_mut(); 3],
             rows: [null_mut(); LIB_WINDOW],
             row_count: 0,
@@ -1754,22 +1744,40 @@ pub fn mount(root: Obj, page: *mut firmware_page_descriptor) -> Result<(), Route
     if root.is_null() || page.is_null() {
         return Err(RouteError::Inactive);
     }
-    if !assets::ensure() {
-        return Err(RouteError::NoMemory);
-    }
+    // Best-effort resource extraction: a full or read-only data directory
+    // must not turn into the firmware's fallback error page. Components
+    // degrade to text-only when a bitmap is missing, and a later launch
+    // retries the extraction.
+    let _ = assets::ensure();
+    assets::ensure_fonts();
     unsafe {
-        let system = SystemRoutes {
+        let system = || SystemRoutes {
             context: page.cast::<c_void>(),
             push: push_system,
             pop: pop_system,
         };
-        Router::mount(
+        let viewport = display_profile().viewport;
+        match Router::mount(
             addr_of_mut!(ROUTER),
             root,
-            display_profile().viewport,
+            viewport,
             HOME_ROUTE,
-            Some(system),
-        )
+            Some(system()),
+        ) {
+            Err(RouteError::Busy) => {
+                // Recover from a stale router left mounted after a lifecycle
+                // edge that skipped on_ui_destroy.
+                router().destroy();
+                Router::mount(
+                    addr_of_mut!(ROUTER),
+                    root,
+                    viewport,
+                    HOME_ROUTE,
+                    Some(system()),
+                )
+            }
+            result => result,
+        }
     }
 }
 
@@ -1812,6 +1820,8 @@ pub fn shutdown() {
         *addr_of_mut!(READER) = None;
         *addr_of_mut!(TRANSFER) = None;
         *addr_of_mut!(SETTINGS) = None;
+        ACTIVE_ROOT = null_mut();
+        ACTIVE_OVERLAY = null_mut();
         CURRENT_ROUTE = 0xffff;
     }
 }

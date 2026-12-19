@@ -79,7 +79,9 @@ pub fn chunk_page(
             return Err(-84);
         };
         if cp == 0 || (cp < 0x20 && cp != '\n' as u32 && cp != '\r' as u32 && cp != '\t' as u32) {
-            return Err(-84);
+            // Skip stray control characters instead of rejecting the book.
+            i += n;
+            continue;
         }
         if cp == '\r' as u32 {
             if i + 1 >= input.len() && !input_is_final {
@@ -193,6 +195,10 @@ mod tests {
         let bom = "\u{feff}第一行\r\n第二行\tX".as_bytes();
         let p = chunk_page(bom, 0, true, &mut out).unwrap();
         assert_eq!(core::str::from_utf8(&out[..p.output_len]).unwrap(), "第一行\n第二行 X");
+
+        let controls = "A\u{000c}B\u{001b}C".as_bytes();
+        let p = chunk_page(controls, 0, true, &mut out).unwrap();
+        assert_eq!(core::str::from_utf8(&out[..p.output_len]).unwrap(), "ABC");
     }
 
     #[test]

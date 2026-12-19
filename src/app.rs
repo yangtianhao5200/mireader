@@ -18,7 +18,6 @@ use crate::{
 pub const LIBRARY: &str = "books";
 pub const MAX_ENTRIES: usize = 64;
 pub const TEXT_MAX: usize = 1024;
-const BOOK_NAME_MAX: usize = 64;
 
 #[derive(Copy, Clone)]
 pub struct Book {
@@ -53,13 +52,6 @@ impl Book {
     }
     pub fn text(&self) -> &str {
         core::str::from_utf8(&self.text[..self.text_len]).unwrap_or("")
-    }
-    pub fn percent(&self) -> u32 {
-        if self.size == 0 {
-            100
-        } else {
-            ((self.end as u64 * 100) / u64::from(self.size)).min(100) as u32
-        }
     }
 }
 
@@ -150,10 +142,6 @@ pub fn cctx() -> *const CanopusContext {
 
 pub fn ctxv1() -> *const ContextV1 {
     cctx().cast::<ContextV1>()
-}
-
-pub fn context_ready() -> bool {
-    !cctx().is_null()
 }
 
 pub fn base_name(path: &str) -> &str {
@@ -344,6 +332,19 @@ fn write_full(fd: i32, mut data: &[u8]) -> Result<(), i32> {
         data = &data[n..];
     }
     Ok(())
+}
+
+/// Writes the whole buffer, looping over short firmware writes and syncing
+/// before close. Used for files such as the launcher icon that are written
+/// in a single large call.
+pub fn write_file(path: &str, data: &[u8]) -> Result<(), i32> {
+    let fd = fs_open(path, FS_WRITE | FS_CREATE | FS_TRUNC)?;
+    let result = write_full(fd, data);
+    if result.is_ok() {
+        fs_sync(fd);
+    }
+    fs_close(fd);
+    result
 }
 
 // ---- KV string helpers --------------------------------------------------
@@ -906,6 +907,7 @@ fn rx_close_with(rx: &mut Rx, remove_temp: bool) {
     if remove_temp && !rx.temp.is_empty() {
         let tmp = joined::<328>(rx.temp.as_str(), "");
         let _ = fs_remove(tmp.as_str());
+        rx.temp.clear();
     }
 }
 
@@ -939,10 +941,6 @@ fn make_book_path(relative: &str) -> Result<FixedStr<320>, i32> {
         return Err(-22);
     }
     Ok(joined::<320>(LIBRARY, relative))
-}
-
-pub fn rx_active() -> bool {
-    app().rx.fd >= 0 || app().rx.total > 0
 }
 
 pub fn remote_listening() -> Option<bool> {
@@ -997,15 +995,20 @@ pub unsafe extern "C" fn on_connect(
             return;
         }
     };
-    let mut ui_event = 0u8; // 1 begin/refresh, 2 data, 3 end, 4 error
+    let ui_event: u8;
     if frame.kind == protocol::ABORT {
-        let a = app();
-        if frame.session == a.rx.session {
-            rx_close_with(&mut a.rx, true);
+        {
+            let a = app();
+            if frame.session == a.rx.session {
+                rx_close_with(&mut a.rx, true);
+                a.rx.total = 0;
+                a.rx.received = 0;
+                a.rx.crc = 0;
+                a.rx.status = 0;
+                a.rx.name.clear();
+                a.rx.target.clear();
+            }
         }
-        a.rx.total = 0;
-        a.rx.received = 0;
-        a.rx.status = 0;
         rx_ack(protocol::STATUS_OK, frame.session, 0);
         ui_event = 5;
     } else if frame.kind == protocol::HELLO {
@@ -1020,6 +1023,7 @@ pub unsafe extern "C" fn on_connect(
             a.rx.total = 0;
             a.rx.crc = 0;
             a.rx.session = frame.session;
+            a.rx.status = 0;
         }
         if frame.payload.len() < protocol::BEGIN_FIXED {
             status = protocol::STATUS_FORMAT;
@@ -1062,23 +1066,19 @@ pub unsafe extern "C" fn on_connect(
                 status = protocol::STATUS_PATH;
             }
         }
-        if status != protocol::STATUS_OK {
-            rx_close(true);
-        }
         let a = app();
         if status != protocol::STATUS_OK {
+            rx_close_with(&mut a.rx, true);
             a.rx.status = status;
         }
         rx_ack(status, frame.session, a.rx.received);
         ui_event = if status == protocol::STATUS_OK { 1 } else { 4 };
     } else if frame.kind == protocol::DATA {
-        let mut status = protocol::STATUS_OK;
-        let mut session = frame.session;
-        let mut received;
-        {
+        let (status, session, received) = {
             let a = app();
-            session = a.rx.session;
-            received = a.rx.received;
+            let session = a.rx.session;
+            let mut received = a.rx.received;
+            let mut status = protocol::STATUS_OK;
             if a.rx.fd < 0 || frame.session != a.rx.session {
                 status = protocol::STATUS_BUSY;
             } else if frame.offset != a.rx.received
@@ -1094,10 +1094,8 @@ pub unsafe extern "C" fn on_connect(
                 a.rx.received += frame.payload.len() as u32;
                 received = a.rx.received;
             }
-            if status != protocol::STATUS_OK && a.rx.fd >= 0 {
-                rx_close_with(&mut a.rx, true);
-            }
-        }
+            (status, session, received)
+        };
         if status != protocol::STATUS_OK {
             app().rx.status = status;
             rx_ack(status, session, received);
@@ -1106,13 +1104,11 @@ pub unsafe extern "C" fn on_connect(
             ui_event = 2;
         }
     } else if frame.kind == protocol::END {
-        let mut status = protocol::STATUS_OK;
-        let mut session = frame.session;
-        let mut received;
-        {
+        let (status, session, received) = {
             let a = app();
-            session = a.rx.session;
-            received = a.rx.received;
+            let session = a.rx.session;
+            let received = a.rx.received;
+            let mut status = protocol::STATUS_OK;
             if a.rx.fd < 0 || frame.session != a.rx.session || frame.payload.len() != 4 {
                 status = protocol::STATUS_FORMAT;
             } else {
@@ -1135,7 +1131,9 @@ pub unsafe extern "C" fn on_connect(
                     backup.set(target.as_str());
                     backup.push_str(".bak");
                     let _ = fs_remove(backup.as_str());
-                    if fs_rename(target.as_str(), backup.as_str()).is_err() && fs_exists(target.as_str()) {
+                    if fs_rename(target.as_str(), backup.as_str()).is_err()
+                        && fs_exists(target.as_str())
+                    {
                         status = protocol::STATUS_IO;
                     } else if fs_rename(a.rx.temp.as_str(), target.as_str()).is_err() {
                         let _ = fs_rename(backup.as_str(), target.as_str());
@@ -1153,14 +1151,25 @@ pub unsafe extern "C" fn on_connect(
                 a.note.set("接收完成 ");
                 a.note.push_str(a.rx.name.as_str());
                 notify_done(a.rx.name.as_str());
+                a.rx.total = 0;
+                a.rx.received = 0;
+                a.rx.crc = 0;
+                a.rx.temp.clear();
+                a.rx.target.clear();
+                a.rx.name.clear();
             }
-        }
+            (status, session, received)
+        };
         rx_ack(status, session, received);
         ui_event = if status == protocol::STATUS_OK { 3 } else { 4 };
     } else {
         let status = protocol::STATUS_FORMAT;
-        app().rx.status = status;
-        rx_ack(status, frame.session, app().rx.received);
+        let (session, received) = {
+            let a = app();
+            a.rx.status = status;
+            (a.rx.session, a.rx.received)
+        };
+        rx_ack(status, session, received);
         ui_event = 4;
     }
     crate::ui::transfer_event(ui_event);
