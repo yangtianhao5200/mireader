@@ -31,9 +31,8 @@ fn decode(input: &[u8], at: usize) -> Option<(u32, usize)> {
         if (a == 0xe0 && b < 0xa0) || (a == 0xed && b >= 0xa0) {
             return None;
         }
-        let cp = (u32::from(a & 15) << 12)
-            | (u32::from(b & 63) << 6)
-            | u32::from(input[at + 2] & 63);
+        let cp =
+            (u32::from(a & 15) << 12) | (u32::from(b & 63) << 6) | u32::from(input[at + 2] & 63);
         return Some((cp, 3));
     }
     if (0xf0..=0xf4).contains(&a)
@@ -92,7 +91,11 @@ pub fn chunk_page(
             }
             output[out] = b'\n';
             out += 1;
-            i += if i + 1 < input.len() && input[i + 1] == b'\n' { 2 } else { 1 };
+            i += if i + 1 < input.len() && input[i + 1] == b'\n' {
+                2
+            } else {
+                1
+            };
             continue;
         }
         if cp == '\n' as u32 {
@@ -121,7 +124,11 @@ pub fn chunk_page(
         i += n;
     }
     output[out] = 0;
-    let chunk = Chunk { start: offset, end: i, output_len: out };
+    let chunk = Chunk {
+        start: offset,
+        end: i,
+        output_len: out,
+    };
     if out == 0 && i < input.len() {
         return Err(-28);
     }
@@ -144,28 +151,6 @@ pub fn is_txt(name: &str) -> bool {
         && matches!(b[b.len() - 3], b't' | b'T')
         && matches!(b[b.len() - 2], b'x' | b'X')
         && matches!(b[b.len() - 1], b't' | b'T')
-}
-
-/// Conservative height estimate for a wrapped native label. The Aeris label
-/// is rendered by LVGL; this only sizes the scroll child generously enough.
-pub fn wrapped_height(text: &str, width: i32, font_px: i32, line_height: i32) -> i32 {
-    let advance = (font_px / 2).max(1) + 1;
-    let columns = (width / advance).max(1) as usize;
-    let mut lines = 1i32;
-    let mut col = 0usize;
-    for b in text.as_bytes() {
-        if *b == b'\n' {
-            lines += 1;
-            col = 0;
-        } else if (*b & 0xc0) != 0x80 {
-            col += if *b < 0x80 { 1 } else { 2 };
-            if col > columns {
-                lines += 1;
-                col = 1;
-            }
-        }
-    }
-    lines * line_height
 }
 
 #[cfg(test)]
@@ -194,7 +179,10 @@ mod tests {
 
         let bom = "\u{feff}第一行\r\n第二行\tX".as_bytes();
         let p = chunk_page(bom, 0, true, &mut out).unwrap();
-        assert_eq!(core::str::from_utf8(&out[..p.output_len]).unwrap(), "第一行\n第二行 X");
+        assert_eq!(
+            core::str::from_utf8(&out[..p.output_len]).unwrap(),
+            "第一行\n第二行 X"
+        );
 
         let controls = "A\u{000c}B\u{001b}C".as_bytes();
         let p = chunk_page(controls, 0, true, &mut out).unwrap();

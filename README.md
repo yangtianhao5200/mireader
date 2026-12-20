@@ -22,20 +22,21 @@
 - **书库**
   - 顶栏 Navigation 返回；固定工具栏“上级 / 新建 / 管理（完成）”胶囊按钮组。
   - `SCROLL` 列表使用 `JumpCard` 虚拟窗口（5 行窗口 + 透明高度占位），滚动时仅重排可见窗口并保留原滚动位置；卡片具备滚动入场动效。
-  - 保留嵌套目录、文件夹优先排序、隐藏与非 TXT 过滤、自动编号新建文件夹、管理模式批量删除。
+  - 保留嵌套目录、文件夹优先排序、隐藏与非 TXT 过滤、自动编号新建文件夹、管理模式逐项确认删除。
+  - 读取失败与空目录分别呈现，读取失败可点“重新读取”；嵌套目录路径高度计入滚动恢复。
   - 删除确认使用 Aeris UI 原生 `dialog::confirm_in`（页面快照模糊/压暗、淡入上移、退场动画）；删除成功或失败通过 `confirmation_overlay` 结果浮层反馈（成功、文件夹非空、旧 FS 不支持等）。
 - **阅读**
-  - 26/25 px 级原生系统字体标签、自动换行与原生滚动；每块最多 1023 字节合法 UTF-8，不拆码点，支持 BOM、CRLF 归一化、Tab 转空格、空书与非法编码提示。
+  - 24 px 原生系统字体正文、左对齐自动换行与原生滚动；由 LVGL 按实际字体自适应正文高度，而不是用字符数估算；每块最多 1023 字节合法 UTF-8，不拆码点，支持 BOM、CRLF 归一化、Tab 转空格、空书与非法编码提示。
   - `ProgressBar` 显示当前块进度；胶囊按钮“上一页 / 下一页”按字节块翻页并触发 `HAPTIC_CLICK` 振动。
   - 保存每本书的块起始偏移与块内滚动位置，继续阅读时恢复；阅读页暂停/退出时释放亮屏锁。
 - **接收书籍**
-  - `StatusCard` 显示 CanopusConnect 连接/等待/接收/完成/失败状态；`TextBlock` 说明 AstroBox 传书流程；`ProgressBar` 显示接收字节进度；胶囊按钮刷新状态。
+  - `StatusCard` 显示 CanopusConnect 连接/等待/接收/完成/失败状态；`TextBlock` 说明 AstroBox 传书流程；`ProgressBar` 显示接收字节进度；胶囊按钮刷新状态，完成后可直接前往书库。
   - 传书完成时弹出 Aeris `ConfirmationOverlay`（PrimarySoft 风格）并发送系统通知。
   - 保留 MRT1 协议：BEGIN/DATA/END/ABORT、顺序偏移、CRC32、`.part` 临时文件、同步与 `.bak` 原子替换；单书上限 16 MiB。
 - **阅读设置**
   - 两个 Aeris `Choice::toggle` 开关卡片：“阅读时保持亮屏”“翻页振动”，使用 220 ms 三次缓出过渡，连续点按从当前状态继续。
   - `SteppedSlider` 五档屏幕亮度（20%–100%），支持加减按钮与轨道拖动动画，档位持久化到 KV 并即时调用系统亮度服务。
-  - `TextBlock` 说明原生组件与动效；页面暂停时停止帧定时器并落位所有动画。
+  - `TextBlock` 提供亮度与省电说明；页面暂停时停止帧定时器并落位所有动画。
 - **路由与动画**
   - 页面内使用 Aeris UI `Router<5>` 自定义路由，push/pop 使用自带转场、标题位移淡出与交互式右滑返回（`SwipeBack::Interactive`）。
   - 接入 `.043` 固件系统返回完成阶段回调：优先关闭本地路由/弹窗，根页面返回交还系统处理。
@@ -49,14 +50,14 @@
 
 ## 验证与构建
 
-CI 由 GitHub Actions 自动完成，不在本地保留打包流程。工作流 `.github/workflows/build.yml` 每次 push/PR 自动执行：
+正式交付以 GitHub Actions artifact 为准；本地也运行测试和 Canopus 打包预检。工作流 `.github/workflows/build.yml` 每次 push/PR 自动执行：
 
 1. 安装 `clang/lld/llvm`、Rust `thumbv8m.main-none-eabi` 与 `wasm32-wasip2` 目标；
 2. 从官方 Canopus 修订 `b12b70d3` 构建 `canopus` CLI；
-3. `make test`：Rust 单元测试（UTF-8 分块、MRT1 帧/CRC/路径、排序）、Python 协议/图标回归、AstroBox 插件单元测试；
-4. `canopus package --manifest Canopus.toml --build` 并 `canopus package verify dist/mireader-1.2.2.canopus`；
+3. `make test`：Rust 单元测试（UTF-8 分块/安全截断、阅读布局、嵌套目录虚拟窗口、MRT1 帧/CRC/路径、排序）、Python 协议/图标回归、AstroBox 插件单元测试；
+4. `canopus package --manifest Canopus.toml --build` 并 `canopus package verify dist/mireader-1.2.3.canopus`；
 5. 构建并打包 `dist/mireader-sender-1.1.0.abp`；
-6. 上传 `mireader-1.2.2.canopus`、`mireader-sender-1.1.0.abp` 与 `mireader.elf` 构建产物。
+6. 上传 `mireader-1.2.3.canopus`、`mireader-sender-1.1.0.abp` 与 `mireader.elf` 构建产物。
 
 本地产物目录 `dist/` 中既有的 9 Pro 1.0.x / 10 Pro 1.1.0 回退包继续保留，不会被新版本覆盖。
 
@@ -75,11 +76,12 @@ CI 由 GitHub Actions 自动完成，不在本地保留打包流程。工作流 
 
 ```
 Cargo.toml / Cargo.lock   Rust no_std 模块与 Aeris UI 依赖
-Canopus.toml              10 Pro 3.101.043 target、版本 1.2.2 / versionCode 6
+Canopus.toml              10 Pro 3.101.043 target、版本 1.2.3 / versionCode 7
 src/lib.rs                模块入口与纯逻辑模块
 src/native.rs             Canopus 描述符、Launcher 原生页面与生命周期
 src/app.rs                文件系统、书库、阅读进度、KV、亮屏锁、MRT1 传输
 src/ui.rs                 Aeris UI 页面、路由、弹窗、浮层与动画
+src/layout.rs             阅读区几何、书库虚拟窗口与纯逻辑回归测试
 src/text.rs / protocol.rs / model.rs  单元可测的核心逻辑
 companion/                AstroBox Rust/WASI 传书插件
 assets/mireader_icon.bin  LVGL v9 ARGB8888 Launcher 图标

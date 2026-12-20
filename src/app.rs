@@ -11,8 +11,7 @@ use canopus_runtime::{connect, display, haptics, kv};
 
 use crate::{
     model::{sort_entries, Entry, FixedStr},
-    protocol,
-    text,
+    protocol, text,
 };
 
 pub const LIBRARY: &str = "books";
@@ -197,7 +196,11 @@ fn fs_obj() -> Result<*const CanopusFsObj, i32> {
         return Err(-22);
     }
     let fs = unsafe { (*c).fs };
-    if fs.is_null() { Err(-38) } else { Ok(fs) }
+    if fs.is_null() {
+        Err(-38)
+    } else {
+        Ok(fs)
+    }
 }
 
 pub fn fs_stat(path: &str) -> Result<CanopusFsStat, i32> {
@@ -205,10 +208,12 @@ pub fn fs_stat(path: &str) -> Result<CanopusFsStat, i32> {
     let mut p = [0u8; 384];
     cbuf(path, &mut p)?;
     let mut st = unsafe { core::mem::zeroed::<CanopusFsStat>() };
-    let rc = unsafe {
-        ((*fs).stat)(ctxv1(), p.as_ptr().cast::<c_char>(), &mut st)
-    };
-    if rc < 0 { Err(rc) } else { Ok(st) }
+    let rc = unsafe { ((*fs).stat)(ctxv1(), p.as_ptr().cast::<c_char>(), &mut st) };
+    if rc < 0 {
+        Err(rc)
+    } else {
+        Ok(st)
+    }
 }
 
 pub fn fs_exists(path: &str) -> bool {
@@ -225,7 +230,11 @@ pub fn fs_mkdir(path: &str) -> Result<(), i32> {
     let mut p = [0u8; 384];
     cbuf(path, &mut p)?;
     let rc = unsafe { ((*fs).mkdir)(ctxv1(), p.as_ptr().cast::<c_char>()) };
-    if rc < 0 { Err(rc) } else { Ok(()) }
+    if rc < 0 {
+        Err(rc)
+    } else {
+        Ok(())
+    }
 }
 
 pub fn ensure_dir(path: &str) -> Result<(), i32> {
@@ -241,7 +250,11 @@ pub fn fs_remove(path: &str) -> Result<(), i32> {
     let mut p = [0u8; 384];
     cbuf(path, &mut p)?;
     let rc = unsafe { ((*fs).remove)(ctxv1(), p.as_ptr().cast::<c_char>()) };
-    if rc < 0 { Err(rc) } else { Ok(()) }
+    if rc < 0 {
+        Err(rc)
+    } else {
+        Ok(())
+    }
 }
 
 pub fn fs_rmdir(path: &str) -> Result<(), i32> {
@@ -252,7 +265,11 @@ pub fn fs_rmdir(path: &str) -> Result<(), i32> {
     let mut p = [0u8; 384];
     cbuf(path, &mut p)?;
     let rc = unsafe { ((*fs).rmdir)(ctxv1(), p.as_ptr().cast::<c_char>()) };
-    if rc < 0 { Err(rc) } else { Ok(()) }
+    if rc < 0 {
+        Err(rc)
+    } else {
+        Ok(())
+    }
 }
 
 pub fn fs_rename(old: &str, new: &str) -> Result<(), i32> {
@@ -268,7 +285,11 @@ pub fn fs_rename(old: &str, new: &str) -> Result<(), i32> {
             b.as_ptr().cast::<c_char>(),
         )
     };
-    if rc < 0 { Err(rc) } else { Ok(()) }
+    if rc < 0 {
+        Err(rc)
+    } else {
+        Ok(())
+    }
 }
 
 fn fs_open(path: &str, flags: u32) -> Result<i32, i32> {
@@ -276,7 +297,11 @@ fn fs_open(path: &str, flags: u32) -> Result<i32, i32> {
     let mut p = [0u8; 384];
     cbuf(path, &mut p)?;
     let fd = unsafe { ((*fs).open)(ctxv1(), p.as_ptr().cast::<c_char>(), flags) };
-    if fd < 0 { Err(fd) } else { Ok(fd) }
+    if fd < 0 {
+        Err(fd)
+    } else {
+        Ok(fd)
+    }
 }
 
 fn fs_read(fd: i32, out: &mut [u8]) -> Result<usize, i32> {
@@ -289,7 +314,11 @@ fn fs_read(fd: i32, out: &mut [u8]) -> Result<usize, i32> {
             out.len() as u32,
         )
     };
-    if rc < 0 { Err(rc) } else { Ok(rc as usize) }
+    if rc < 0 {
+        Err(rc)
+    } else {
+        Ok(rc as usize)
+    }
 }
 
 fn fs_write(fd: i32, data: &[u8]) -> Result<usize, i32> {
@@ -302,13 +331,21 @@ fn fs_write(fd: i32, data: &[u8]) -> Result<usize, i32> {
             data.len() as u32,
         )
     };
-    if rc < 0 { Err(rc) } else { Ok(rc as usize) }
+    if rc < 0 {
+        Err(rc)
+    } else {
+        Ok(rc as usize)
+    }
 }
 
 fn fs_seek(fd: i32, offset: i64) -> Result<i64, i32> {
     let fs = fs_obj()?;
     let rc = unsafe { ((*fs).seek)(ctxv1(), fd, offset, FS_SEEK_SET) };
-    if rc < 0 { Err(rc as i32) } else { Ok(rc) }
+    if rc < 0 {
+        Err(rc as i32)
+    } else {
+        Ok(rc)
+    }
 }
 
 fn fs_close(fd: i32) {
@@ -368,7 +405,11 @@ fn kv_get_string(key: &str, out: &mut [u8]) -> Result<(), i32> {
             out.len() as u32,
         )
     };
-    if rc < 0 { Err(rc) } else { Ok(()) }
+    if rc < 0 {
+        Err(rc)
+    } else {
+        Ok(())
+    }
 }
 
 fn kv_set_string(key: &str, val: &str) -> Result<(), i32> {
@@ -391,7 +432,11 @@ fn kv_set_string(key: &str, val: &str) -> Result<(), i32> {
             v.as_ptr().cast::<c_char>(),
         )
     };
-    if rc < 0 { Err(rc) } else { Ok(()) }
+    if rc < 0 {
+        Err(rc)
+    } else {
+        Ok(())
+    }
 }
 
 fn cstr_from_slice(bytes: &[u8]) -> &str {
@@ -651,6 +696,7 @@ pub fn brightness_percent(level: u8) -> u32 {
 // ---- Library ------------------------------------------------------------
 
 pub fn load_entries() -> Result<(), i32> {
+    unsafe { LIST_LOADED = false };
     let a = app();
     a.count = 0;
     let fs = fs_obj()?;
@@ -693,26 +739,13 @@ pub fn load_entries() -> Result<(), i32> {
     let _ = unsafe { ((*fs).closedir)(ctxv1(), dir) };
     sort_entries(&mut a.entries[..a.count]);
     clamp_window(a);
+    unsafe { LIST_LOADED = true };
     Ok(())
 }
 
 fn clamp_window(a: &mut App) {
-    let max_first = a.count.saturating_sub(5);
-    let content = (a.count as i32) * 106;
-    let max_scroll = (content - 310).max(0);
-    if a.list_scroll < 0 {
-        a.list_scroll = 0;
-    }
-    if a.list_scroll > max_scroll {
-        a.list_scroll = max_scroll;
-    }
-    if a.count == 0 {
-        a.item_first = 0;
-        a.list_scroll = 0;
-        return;
-    }
-    let first = (a.list_scroll / 106) as usize;
-    a.item_first = first.min(max_first);
+    (a.item_first, a.list_scroll) =
+        crate::layout::library_window(a.count, a.list_scroll, !a.cwd.is_empty());
 }
 
 pub fn prepare_library() {
@@ -740,6 +773,9 @@ pub fn enter_entry(idx: usize) -> Result<(), i32> {
         }
         joined::<256>(a.cwd.as_str(), a.entries[idx].name.as_str())
     };
+    if rel.as_str().len() >= 192 {
+        return Err(-36);
+    }
     {
         let a = app();
         a.cwd.set(rel.as_str());
@@ -760,9 +796,7 @@ pub fn go_up() -> Result<bool, i32> {
         while n > 0 && bytes[n - 1] != b'/' {
             n -= 1;
         }
-        if n > 0 {
-            n -= 1;
-        }
+        n = n.saturating_sub(1);
         let mut next = FixedStr::<192>::new();
         next.set(&a.cwd.as_str()[..n]);
         next
@@ -956,19 +990,10 @@ pub fn remote_listening() -> Option<bool> {
 
 pub fn set_library_scroll(y: i32) -> bool {
     let a = app();
-    a.list_scroll = y.max(0);
-    let max_first = a.count.saturating_sub(5);
-    let first = ((a.list_scroll as usize) / 106).min(max_first);
-    if a.count == 0 {
-        a.item_first = 0;
-        return false;
-    }
-    if first != a.item_first {
-        a.item_first = first;
-        true
-    } else {
-        false
-    }
+    let previous = a.item_first;
+    a.list_scroll = y;
+    clamp_window(a);
+    a.item_first != previous
 }
 
 pub unsafe extern "C" fn on_connect(
