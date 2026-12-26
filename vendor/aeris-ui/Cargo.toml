@@ -1,0 +1,51 @@
+[package]
+name = "aeris-ui"
+description = "Aeris UI components, design tokens, and Canopus LVGL renderer"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-only"
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = []
+
+band-10-pro = [
+    "dep:canopus-abi",
+    "dep:canopus-runtime",
+    "dep:canopus-target-private",
+    "dep:rolling-digits",
+    "canopus-target-private/target-xiaomi-band-10-pro-3-101-043",
+]
+band-11 = [
+    "dep:canopus-abi",
+    "dep:canopus-runtime",
+    "dep:canopus-target-private",
+    "dep:canopus-target-generated",
+    "dep:rolling-digits",
+    "canopus-target-private/target-xiaomi-band-11-4-100-155",
+]
+redmi-watch-6 = [
+    "dep:canopus-abi",
+    "dep:canopus-runtime",
+    "dep:canopus-target-generated",
+    "dep:rolling-digits",
+    "canopus-target-generated/target-redmi-watch-6-3-100-043",
+]
+gallery = ["band-10-pro", "gallery-assets"]
+gallery-assets = []
+devbox = ["dep:rolling-digits"]
+theme-compiler = []
+
+[dependencies]
+rolling-digits = { path = "../rolling-digits", optional = true }
+
+[build-dependencies]
+serde_json = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+canopus-abi = { git = "https://github.com/AstralSightStudios/Canopus.git", rev = "b12b70d35b74f7bfabb447517aa77afbc4dd2746", optional = true }
+canopus-runtime = { git = "https://github.com/AstralSightStudios/Canopus.git", rev = "b12b70d35b74f7bfabb447517aa77afbc4dd2746", optional = true }
+canopus-target-private = { git = "https://github.com/AstralSightStudios/Canopus.git", rev = "b12b70d35b74f7bfabb447517aa77afbc4dd2746", optional = true, default-features = false }
+canopus-target-generated = { git = "https://github.com/AstralSightStudios/Canopus.git", rev = "b12b70d35b74f7bfabb447517aa77afbc4dd2746", optional = true, default-features = false }

@@ -15,7 +15,7 @@ use aeris_ui::{
         confirmation_overlay, dialog, display_profile,
         header::{HeaderBar, HeaderOptions, HeaderStyle, RouteTitle},
         lv::{self, Font, Obj},
-        page::{self, ButtonOptions, ButtonStyle, ScrollOptions},
+        page::{self, ButtonOptions, ButtonStyle},
         progress_bar::{ProgressBar, ProgressBarOptions},
         router::{Route, RouteError, RouteLayers, RouteMode, Router, SwipeBack, SystemRoutes},
         stepped_slider::SteppedSlider,
@@ -240,8 +240,10 @@ extern "C" fn tick_cb(_timer: Obj) {
 struct HomeState {
     scroll: Obj,
     header: HeaderBar,
-    cards: [Obj; 6],
-    card_count: usize,
+    status_card: Obj,
+    jump_cards: [Obj; 3],
+    jumps_built: bool,
+    status_key: FixedStr<64>,
 }
 
 struct ReaderState {
@@ -260,6 +262,8 @@ struct TransferState {
     progress: Option<ProgressBar>,
     info_label: Obj,
     dirty: bool,
+    rendered: bool,
+    rendered_key: u64,
 }
 
 struct SettingsState {
@@ -273,8 +277,11 @@ struct LibraryState {
     layers: RouteLayers,
     scroll: Obj,
     toolbar: [Obj; 3],
+    manage_done: Obj,
     rows: [Obj; LIB_WINDOW],
+    row_indices: [usize; LIB_WINDOW],
     row_count: usize,
+    row_managing: bool,
     spacer: Obj,
     empty: Obj,
     retry: Obj,
@@ -337,121 +344,110 @@ extern "C" fn home_continue_cb(_event: Obj) {
 
 // ---- Home ---------------------------------------------------------------
 
-extern "C" fn home_scroll_cb(event: Obj) {
-    let _ = event;
-    if let Some(h) = home_state() {
-        let y = unsafe { lvx_object_scroll_y(h.scroll) };
-        h.header.update_scroll(y);
+fn home_status_key() -> FixedStr<64> {
+    let a = app();
+    let mut key = FixedStr::<64>::new();
+    if !a.last_book.is_empty() {
+        key.set(app::base_name(a.last_book.as_str()));
     }
+    key
 }
 
+/// Updates only what changed on Home. The three jump cards are built once,
+/// and the status card is replaced only when the last-book name changes.
+/// Scroll offset stays owned by the native scroll container while the route
+/// is paused under a child page, so returning never jumps back to the top.
 unsafe fn render_home_cards() {
-    let last = {
-        let a = app();
-        let mut copy = FixedStr::<64>::new();
-        if !a.last_book.is_empty() {
-            copy.set(app::base_name(a.last_book.as_str()));
-        }
-        copy
-    };
+    let key = home_status_key();
     let Some(h) = home_state() else { return };
-    for i in 0..h.card_count {
-        if !h.cards[i].is_null() {
-            unsafe { lvx_object_delete(h.cards[i]) };
-            h.cards[i] = null_mut();
-        }
-    }
-    h.card_count = 0;
-    let mut y = 4 + h.header.content_top();
-    let has_last = !last.is_empty();
-    let mut title = FixedStr::<32>::new();
-    let mut subtitle = FixedStr::<96>::new();
-    if has_last {
-        title.set("继续阅读");
-        subtitle.set(last.as_str());
-    } else {
-        title.set("欢迎使用墨阅");
-        subtitle.set("从书库选一本 TXT 开始阅读");
-    }
-    let card = unsafe {
-        card_ui::status_card_with_options(
-            h.scroll,
-            y,
-            title.as_str(),
-            subtitle.as_str(),
-            StatusCardOptions {
-                kind: if has_last {
-                    StatusKind::Success
-                } else {
-                    StatusKind::Warning
-                },
-                show_subtitle: true,
-                show_disclosure_indicator: has_last,
-            },
-        )
-    };
-    if !card.is_null() {
-        if has_last {
-            unsafe {
-                lvx_object_add_flag(card, lv::CLICKABLE);
-                lv::bind(card, home_continue_cb, 0);
-            }
-        } else {
-            unsafe { lvx_object_clear_flag(card, lv::CLICKABLE) };
-        }
-        h.cards[h.card_count] = card;
-        h.card_count += 1;
-    }
-    y += STATUS_H + 8;
+    let y = 4 + h.header.content_top();
+    let has_last = !key.is_empty();
 
-    let entries: [(&str, &str, LvxEventCallback); 3] = [
-        ("书库", "书籍与文件夹", open_library_cb),
-        ("接收书籍", "从 AstroBox 无线发送 TXT", open_transfer_cb),
-        ("阅读设置", "亮屏、振动与亮度", open_settings_cb),
-    ];
-    for (card_title, card_subtitle, cb) in entries {
-        if h.card_count >= h.cards.len() {
-            break;
+    if h.status_card.is_null() || h.status_key.as_str() != key.as_str() {
+        if !h.status_card.is_null() {
+            unsafe { lvx_object_delete(h.status_card) };
+            h.status_card = null_mut();
         }
-        let (jump, _) = unsafe {
-            card_ui::jump_card_in(
+        let mut title = FixedStr::<32>::new();
+        let mut subtitle = FixedStr::<96>::new();
+        if has_last {
+            title.set("继续阅读");
+            subtitle.set(key.as_str());
+        } else {
+            title.set("欢迎使用墨阅");
+            subtitle.set("从书库选一本 TXT 开始阅读");
+        }
+        let card = unsafe {
+            card_ui::status_card_with_options(
                 h.scroll,
-                Rect::new(4, y, CARD_W, CARD_H),
-                card_title,
-                card_subtitle,
-                JumpCardOptions {
-                    card: CardOptions {
-                        show_subtitle: true,
-                        dimmed: false,
+                y,
+                title.as_str(),
+                subtitle.as_str(),
+                StatusCardOptions {
+                    kind: if has_last {
+                        StatusKind::Success
+                    } else {
+                        StatusKind::Warning
                     },
-                    indicator: JumpIndicator::Chevron,
+                    show_subtitle: true,
+                    show_disclosure_indicator: has_last,
                 },
             )
         };
-        if !jump.is_null() {
-            unsafe {
-                lvx_object_add_flag(jump, lv::CLICKABLE);
-                lv::bind(jump, cb, 0);
+        if !card.is_null() {
+            if has_last {
+                unsafe {
+                    lvx_object_add_flag(card, lv::CLICKABLE);
+                    lv::bind(card, home_continue_cb, 0);
+                }
+            } else {
+                unsafe { lvx_object_clear_flag(card, lv::CLICKABLE) };
             }
-            h.cards[h.card_count] = jump;
-            h.card_count += 1;
         }
-        y += CARD_PITCH;
+        h.status_card = card;
+        h.status_key = key;
+    }
+
+    if !h.jumps_built {
+        let entries: [(&str, &str, LvxEventCallback); 3] = [
+            ("书库", "书籍与文件夹", open_library_cb),
+            ("接收书籍", "从 AstroBox 无线发送 TXT", open_transfer_cb),
+            ("阅读设置", "亮屏、振动与亮度", open_settings_cb),
+        ];
+        let mut jump_y = y + STATUS_H + 8;
+        for (i, (card_title, card_subtitle, cb)) in entries.into_iter().enumerate() {
+            let (jump, _) = unsafe {
+                card_ui::jump_card_in(
+                    h.scroll,
+                    Rect::new(4, jump_y, CARD_W, CARD_H),
+                    card_title,
+                    card_subtitle,
+                    JumpCardOptions {
+                        card: CardOptions {
+                            show_subtitle: true,
+                            dimmed: false,
+                        },
+                        indicator: JumpIndicator::Chevron,
+                    },
+                )
+            };
+            if !jump.is_null() {
+                unsafe {
+                    lvx_object_add_flag(jump, lv::CLICKABLE);
+                    lv::bind(jump, cb, 0);
+                }
+                h.jump_cards[i] = jump;
+            }
+            jump_y += CARD_PITCH;
+        }
+        h.jumps_built = true;
     }
 }
 
 unsafe fn mount_home(layers: RouteLayers) -> Result<Option<RouteTitle>, i32> {
     let viewport = display_profile().viewport;
     let bounds = viewport.bounds();
-    let scroll = unsafe {
-        page::scroll_in_with_options(
-            layers.body,
-            Rect::new(0, 0, bounds.w, bounds.h),
-            ScrollOptions {
-                reveal_cards_on_scroll: true,
-            },
-        )
-    };
+    let scroll = unsafe { page::scroll_in(layers.body, Rect::new(0, 0, bounds.w, bounds.h)) };
     if scroll.is_null() {
         return Err(-1);
     }
@@ -460,28 +456,27 @@ unsafe fn mount_home(layers: RouteLayers) -> Result<Option<RouteTitle>, i32> {
             layers.header,
             viewport,
             "墨阅",
-            Some(scroll),
+            None,
             HeaderOptions {
                 style: HeaderStyle::Top,
-                large_title: true,
+                large_title: false,
                 on_left: Some(open_settings_cb),
                 on_right: Some(open_transfer_cb),
             },
         )
     }
     .ok_or(-1)?;
-    unsafe {
-        page::scroll_bars(scroll, Some(&header), None);
-        lv::style(scroll, 17, 16); // allow the last control to clear the screen edge
-        lvx_event_add(scroll, home_scroll_cb, 12, null_mut());
-    }
+    page::scroll_bars(scroll, Some(&header), None);
+    lv::style(scroll, 17, 16); // allow the last control to clear the screen edge
     let title = header.route_title();
     unsafe {
         *addr_of_mut!(HOME) = Some(HomeState {
             scroll,
             header,
-            cards: [null_mut(); 6],
-            card_count: 0,
+            status_card: null_mut(),
+            jump_cards: [null_mut(); 3],
+            jumps_built: false,
+            status_key: FixedStr::new(),
         });
     }
     current_route(ROUTE_HOME);
@@ -499,13 +494,7 @@ fn resume_home(layers: RouteLayers) {
     current_route(ROUTE_HOME);
     active_layers(layers);
     app::validate_last_book();
-    unsafe {
-        render_home_cards();
-        if let Some(h) = home_state() {
-            lvx_object_scroll_to_y(h.scroll, 0, 0);
-            h.header.update_scroll(0);
-        }
-    }
+    unsafe { render_home_cards() };
 }
 
 fn destroy_home(layers: RouteLayers) {
@@ -652,15 +641,7 @@ unsafe fn mount_reader(layers: RouteLayers) -> Result<Option<RouteTitle>, i32> {
         )
     }
     .ok_or(-1)?;
-    let scroll = unsafe {
-        page::scroll_in_with_options(
-            layers.body,
-            layout::READER_SCROLL.into(),
-            ScrollOptions {
-                reveal_cards_on_scroll: false,
-            },
-        )
-    };
+    let scroll = unsafe { page::scroll_in(layers.body, layout::READER_SCROLL.into()) };
     if scroll.is_null() {
         return Err(-1);
     }
@@ -776,8 +757,6 @@ fn destroy_reader(layers: RouteLayers) {
 
 // ---- Transfer -----------------------------------------------------------
 
-extern "C" fn transfer_scroll_cb(_event: Obj) {}
-
 unsafe fn transfer_delete_objects(t: &mut TransferState) {
     t.progress = None;
     t.info_label = null_mut();
@@ -806,7 +785,41 @@ fn transfer_steps() -> u32 {
     }
 }
 
+fn transfer_mix(hash: &mut u64, value: u64) {
+    *hash ^= value;
+    *hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+}
+
+fn transfer_signature() -> u64 {
+    let a = app();
+    let listening = match app::remote_listening() {
+        None => 0u64,
+        Some(false) => 1,
+        Some(true) => 2,
+    };
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    transfer_mix(&mut hash, listening);
+    transfer_mix(&mut hash, u64::from(a.rx.status));
+    transfer_mix(&mut hash, u64::from(a.rx.fd >= 0));
+    transfer_mix(&mut hash, u64::from(a.rx.total > 0));
+    for byte in a.rx.name.as_str().as_bytes() {
+        transfer_mix(&mut hash, u64::from(*byte));
+    }
+    transfer_mix(&mut hash, 0xff);
+    for byte in a.note.as_str().as_bytes() {
+        transfer_mix(&mut hash, u64::from(*byte));
+    }
+    transfer_mix(&mut hash, 0x1ff);
+    hash
+}
+
 unsafe fn transfer_render_content() {
+    let signature = transfer_signature();
+    if let Some(t) = transfer_state() {
+        if t.rendered && t.rendered_key == signature {
+            return;
+        }
+    }
     let listening = app::remote_listening();
     let (kind, title, subtitle) = {
         let a = app();
@@ -841,7 +854,6 @@ unsafe fn transfer_render_content() {
     let Some(t) = transfer_state() else { return };
     let saved_scroll = unsafe { lvx_object_scroll_y(t.scroll) }.max(0);
     unsafe { transfer_delete_objects(t) };
-    // Cards stay direct children so Aeris scroll-reveal continues to work.
     // The private progress track/fill have their own tracked owning parent.
     let content = t.scroll;
     let mut y = 4 + t.header.content_top();
@@ -941,6 +953,8 @@ unsafe fn transfer_render_content() {
         transfer_own(t, guide);
     }
     unsafe { lvx_object_scroll_to_y(t.scroll, saved_scroll, 0) };
+    t.rendered = true;
+    t.rendered_key = signature;
 }
 
 fn transfer_progress_text() -> FixedStr<96> {
@@ -1011,15 +1025,7 @@ pub fn transfer_event(kind: u8) {
 unsafe fn mount_transfer(layers: RouteLayers) -> Result<Option<RouteTitle>, i32> {
     let viewport = display_profile().viewport;
     let bounds = viewport.bounds();
-    let scroll = unsafe {
-        page::scroll_in_with_options(
-            layers.body,
-            Rect::new(0, 0, bounds.w, bounds.h),
-            ScrollOptions {
-                reveal_cards_on_scroll: true,
-            },
-        )
-    };
+    let scroll = unsafe { page::scroll_in(layers.body, Rect::new(0, 0, bounds.w, bounds.h)) };
     if scroll.is_null() {
         return Err(-1);
     }
@@ -1038,11 +1044,8 @@ unsafe fn mount_transfer(layers: RouteLayers) -> Result<Option<RouteTitle>, i32>
         )
     }
     .ok_or(-1)?;
-    unsafe {
-        page::scroll_bars(scroll, Some(&header), None);
-        lv::style(scroll, 17, 16); // allow the last control to clear the screen edge
-        lvx_event_add(scroll, transfer_scroll_cb, 12, null_mut());
-    }
+    page::scroll_bars(scroll, Some(&header), None);
+    lv::style(scroll, 17, 16); // allow the last control to clear the screen edge
     let title = header.route_title();
     unsafe {
         *addr_of_mut!(TRANSFER) = Some(TransferState {
@@ -1053,6 +1056,8 @@ unsafe fn mount_transfer(layers: RouteLayers) -> Result<Option<RouteTitle>, i32>
             progress: None,
             info_label: null_mut(),
             dirty: false,
+            rendered: false,
+            rendered_key: 0,
         });
     }
     current_route(ROUTE_TRANSFER);
@@ -1077,7 +1082,10 @@ fn resume_transfer(layers: RouteLayers) {
     active_layers(layers);
     let dirty = transfer_state().is_some_and(|t| t.dirty);
     if dirty {
-        unsafe { transfer_render_content() };
+        unsafe {
+            transfer_render_content();
+            update_transfer_progress();
+        }
         if let Some(t) = transfer_state() {
             t.dirty = false;
         }
@@ -1145,15 +1153,7 @@ extern "C" fn brightness_cb(event: Obj) {
 unsafe fn mount_settings(layers: RouteLayers) -> Result<Option<RouteTitle>, i32> {
     let viewport = display_profile().viewport;
     let bounds = viewport.bounds();
-    let scroll = unsafe {
-        page::scroll_in_with_options(
-            layers.body,
-            Rect::new(0, 0, bounds.w, bounds.h),
-            ScrollOptions {
-                reveal_cards_on_scroll: true,
-            },
-        )
-    };
+    let scroll = unsafe { page::scroll_in(layers.body, Rect::new(0, 0, bounds.w, bounds.h)) };
     if scroll.is_null() {
         return Err(-1);
     }
@@ -1322,42 +1322,56 @@ fn library_toolbar_refresh() {
     let managing = app().managing;
     let cwd_empty = app().cwd.is_empty();
     let Some(lib) = library_state() else { return };
-    for i in 0..lib.toolbar.len() {
-        if !lib.toolbar[i].is_null() {
-            unsafe { lvx_object_delete(lib.toolbar[i]) };
-            lib.toolbar[i] = null_mut();
+    // Create the toolbar once. Refreshes only restyle/toggle visibility so
+    // deleting the very button that received the tap never tears the control
+    // row apart or drops the click feedback mid-event.
+    if lib.toolbar[0].is_null() {
+        let labels: [&str; 3] = ["上级", "新建", "管理"];
+        let callbacks: [LvxEventCallback; 3] = [library_up_cb, library_new_cb, library_manage_cb];
+        for i in 0..3 {
+            let x = 4 + i as i32 * 112;
+            lib.toolbar[i] = unsafe {
+                page::button_with_options(
+                    lib.layers.body,
+                    Rect::new(x, 98, 104, 68),
+                    labels[i],
+                    callbacks[i],
+                    0,
+                    ButtonOptions {
+                        style: ButtonStyle::Regular,
+                        dimmed: false,
+                    },
+                )
+            };
         }
-    }
-    let labels: [&str; 3] = ["上级", "新建", if managing { "完成" } else { "管理" }];
-    let callbacks: [LvxEventCallback; 3] = [library_up_cb, library_new_cb, library_manage_cb];
-    for i in 0..3 {
-        let x = 4 + i as i32 * 112;
-        let btn = unsafe {
+        lib.manage_done = unsafe {
             page::button_with_options(
                 lib.layers.body,
-                Rect::new(x, 98, 104, 68),
-                labels[i],
-                callbacks[i],
+                Rect::new(228, 98, 104, 68),
+                "完成",
+                library_manage_cb,
                 0,
                 ButtonOptions {
                     style: ButtonStyle::Regular,
-                    dimmed: i == 0 && cwd_empty,
+                    dimmed: false,
                 },
             )
         };
-        lib.toolbar[i] = btn;
-    }
-}
-
-unsafe fn library_delete_rows() {
-    let Some(lib) = library_state() else { return };
-    for i in 0..lib.row_count {
-        if !lib.rows[i].is_null() {
-            lvx_object_delete(lib.rows[i]);
-            lib.rows[i] = null_mut();
+        if !lib.manage_done.is_null() {
+            unsafe { lvx_set_hidden(lib.manage_done, 1) };
         }
     }
-    lib.row_count = 0;
+    unsafe {
+        if !lib.toolbar[0].is_null() {
+            lv::style(lib.toolbar[0], lv::OPA, if cwd_empty { 128 } else { 255 });
+        }
+        if !lib.toolbar[2].is_null() {
+            lvx_set_hidden(lib.toolbar[2], u32::from(managing));
+        }
+        if !lib.manage_done.is_null() {
+            lvx_set_hidden(lib.manage_done, u32::from(!managing));
+        }
+    }
 }
 
 unsafe fn library_render_rows() {
@@ -1365,19 +1379,45 @@ unsafe fn library_render_rows() {
         return;
     }
     unsafe { LIB_UPDATING = true };
-    unsafe { library_delete_rows() };
-    let (count, first, managing, offset) = {
+    let (count, first, managing) = {
         let a = app();
-        (
-            a.count,
-            a.item_first,
-            a.managing,
-            library_state().map(|l| l.offset).unwrap_or(0),
-        )
+        (a.count, a.item_first, a.managing)
     };
+    let Some(lib) = library_state() else {
+        unsafe { LIB_UPDATING = false };
+        return;
+    };
+    let offset = lib.offset;
+    let scroll = lib.scroll;
+    let end = (first + LIB_WINDOW).min(count);
+    let rebuild_details = lib.row_managing != managing;
+
+    // Reuse every card that remains visible for the same mode. Scrolling one
+    // row only creates one new card and deletes one old card.
+    let mut kept_rows = [null_mut(); LIB_WINDOW];
+    let mut kept_indices = [0usize; LIB_WINDOW];
+    let mut kept_count = 0usize;
+    for i in 0..lib.row_count {
+        let card = lib.rows[i];
+        let idx = lib.row_indices[i];
+        if !card.is_null() && !rebuild_details && idx >= first && idx < end {
+            kept_rows[kept_count] = card;
+            kept_indices[kept_count] = idx;
+            kept_count += 1;
+        } else if !card.is_null() {
+            unsafe { lvx_object_delete(card) };
+        }
+    }
+    lib.rows = kept_rows;
+    lib.row_indices = kept_indices;
+    lib.row_count = kept_count;
+    lib.row_managing = managing;
+
     if count > 0 {
-        let end = (first + LIB_WINDOW).min(count);
         for idx in first..end {
+            if (0..lib.row_count).any(|slot| lib.row_indices[slot] == idx) {
+                continue;
+            }
             let (name, is_dir) = {
                 let a = app();
                 let mut name = FixedStr::<64>::new();
@@ -1393,7 +1433,7 @@ unsafe fn library_render_rows() {
             let y = offset + idx as i32 * LIB_ROW_PITCH;
             let (card, _) = unsafe {
                 card_ui::jump_card_in(
-                    library_state().map(|l| l.scroll).unwrap_or(null_mut()),
+                    scroll,
                     Rect::new(4, y, CARD_W, CARD_H),
                     name.as_str(),
                     detail,
@@ -1411,11 +1451,12 @@ unsafe fn library_render_rows() {
                     lvx_object_add_flag(card, lv::CLICKABLE);
                     lv::bind(card, library_item_cb, idx);
                 }
-                if let Some(lib) = library_state() {
-                    if lib.row_count < lib.rows.len() {
-                        lib.rows[lib.row_count] = card;
-                        lib.row_count += 1;
-                    }
+                if lib.row_count < lib.rows.len() {
+                    lib.rows[lib.row_count] = card;
+                    lib.row_indices[lib.row_count] = idx;
+                    lib.row_count += 1;
+                } else {
+                    unsafe { lvx_object_delete(card) };
                 }
             }
         }
@@ -1757,12 +1798,9 @@ unsafe fn mount_library(layers: RouteLayers) -> Result<Option<RouteTitle>, i32> 
     }
     .ok_or(-1)?;
     let scroll = unsafe {
-        page::scroll_in_with_options(
+        page::scroll_in(
             layers.body,
             Rect::new(0, LIB_SCROLL_Y, viewport.bounds().w, LIB_SCROLL_H),
-            ScrollOptions {
-                reveal_cards_on_scroll: true,
-            },
         )
     };
     if scroll.is_null() {
@@ -1778,8 +1816,11 @@ unsafe fn mount_library(layers: RouteLayers) -> Result<Option<RouteTitle>, i32> 
             layers,
             scroll,
             toolbar: [null_mut(); 3],
+            manage_done: null_mut(),
             rows: [null_mut(); LIB_WINDOW],
+            row_indices: [0; LIB_WINDOW],
             row_count: 0,
+            row_managing: false,
             spacer: null_mut(),
             empty: null_mut(),
             retry: null_mut(),
@@ -1920,7 +1961,11 @@ pub fn destroy() {
 }
 
 pub fn system_back() -> bool {
-    router().system_back()
+    // Child routes and dialogs are still handled by the native Aeris router,
+    // but Home always consumes the system back gesture instead of letting the
+    // launcher close the app on a right swipe.
+    let _ = router().system_back();
+    true
 }
 
 pub fn shutdown() {

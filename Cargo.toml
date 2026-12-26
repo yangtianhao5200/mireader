@@ -1,6 +1,6 @@
 [package]
 name = "mireader"
-version = "1.2.3"
+version = "1.2.4"
 edition = "2021"
 
 [lib]
@@ -20,6 +20,12 @@ canopus-abi = { git = "https://github.com/AstralSightStudios/Canopus.git", rev =
 canopus-runtime = { git = "https://github.com/AstralSightStudios/Canopus.git", rev = "b12b70d35b74f7bfabb447517aa77afbc4dd2746" }
 canopus-target-private = { git = "https://github.com/AstralSightStudios/Canopus.git", rev = "b12b70d35b74f7bfabb447517aa77afbc4dd2746", optional = true, default-features = false }
 aeris-ui = { git = "https://github.com/ClaralightDesign/Aeris-UI.git", rev = "749f67e5ffe85a80fcc1b67872469bfac38acfcd", optional = true }
+
+# Local patch (documented in vendor/aeris-ui/PATCHES.md): widen the Aeris
+# interactive route-back edge on the target device without changing the
+# upstream revision recorded above.
+[patch."https://github.com/ClaralightDesign/Aeris-UI.git"]
+aeris-ui = { path = "vendor/aeris-ui" }
 
 [profile.release]
 panic = "abort"

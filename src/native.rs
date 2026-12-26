@@ -241,7 +241,9 @@ unsafe fn install_stage(ctx: *const ContextV1, stage: u32) -> Result<(), i32> {
                 pages: entries.as_ptr(),
                 page_count: 1,
             };
-            let id = unsafe { launcher::register_app(ctx.cast::<canopus_abi::CanopusContext>(), &entry) }?;
+            let id = unsafe {
+                launcher::register_app(ctx.cast::<canopus_abi::CanopusContext>(), &entry)
+            }?;
             APP_ID.store(u32::from(id), Ordering::Release);
             Ok(())
         }
@@ -276,7 +278,7 @@ pub static canopus_module_descriptor: ModuleDescriptorV1 = ModuleDescriptorV1 {
         | FLAG_REQUIRES_UI_DISPATCHER
         | FLAG_APP_UNREGISTER_REBOOT_REQUIRED,
     module_id: pack(b"mireader"),
-    module_version: pack(b"1.2.2"),
+    module_version: pack(b"1.2.4"),
     build_id: pack(b"aeris-ui-txt-reader"),
     target_id: pack(env!("CANOPUS_TARGET_ID").as_bytes()),
     prepare: Some(canopus_mod_prepare),
