@@ -43,7 +43,7 @@
   - 接入 `.043` 固件系统返回完成阶段回调：优先关闭本地路由/弹窗；首页始终消费返回事件，右滑不会退出应用。
   - 所有帧动画仅在组件移动时运行，页面暂停/销毁时停止定时器、隐藏弹窗与浮层。
 - **图标与插件**
-  - 手环 Launcher 图标仍为 117×117 LVGL v9 ARGB8888 `.bin`（54,768 字节，magic `0x19`、format `0x10`、stride 468）。
+  - 1.2.5 为隔离“模块运行但没有 Launcher 入口”的问题，注册时改用官方 native-app-demo 同款系统图标 `/resource/app/launcher/compass.bin`，不再让自定义资源决定入口是否出现；应用名称仍为“墨阅”。自定义 117×117 LVGL v9 图标资源继续保留，待真机确认资源链后再恢复。
   - AstroBox 传书插件保持 Rust/WASI API level 4，版本 1.1.0；支持编码转换、远程路径、CRC32 与状态回传。
 - **开发文档 Skills**
   - 上传的 Canopus 开发文档已解压到 `/root/.local/share/opencode/docs/canopus-dev`。
@@ -56,15 +56,15 @@
 1. 安装 `clang/lld/llvm`、Rust `thumbv8m.main-none-eabi` 与 `wasm32-wasip2` 目标；
 2. 从官方 Canopus 修订 `b12b70d3` 构建 `canopus` CLI；
 3. `make test`：Rust 单元测试（UTF-8 分块/安全截断、阅读布局、嵌套目录虚拟窗口、MRT1 帧/CRC/路径、排序）、Python 协议/图标回归、AstroBox 插件单元测试；
-4. `canopus package --manifest Canopus.toml --build` 并 `canopus package verify dist/mireader-1.2.4.canopus`；
+4. `canopus package --manifest Canopus.toml --build` 并 `canopus package verify dist/mireader-1.2.5.canopus`；
 5. 构建并打包 `dist/mireader-sender-1.1.0.abp`；
-6. 上传 `mireader-1.2.4.canopus`、`mireader-sender-1.1.0.abp` 与 `mireader.elf` 构建产物。
+6. 上传 `mireader-1.2.5.canopus`、`mireader-sender-1.1.0.abp` 与 `mireader.elf` 构建产物。
 
 本地产物目录 `dist/` 中既有的 9 Pro 1.0.x / 10 Pro 1.1.0 回退包继续保留，不会被新版本覆盖。
 
 ## 尚未真机验证
 
-- 在真实 10 Pro（`3.101.043`）安装、加载与 Launcher 启动。
+- 在真实 10 Pro（`3.101.043`）安装、加载与 Launcher 启动。用户已报告 1.2.4 重启后无模块错误但无 Launcher 入口；1.2.5 的系统图标隔离结果仍需实测。
 - Aeris UI 组件实际外观：状态卡/跳转卡、按压反馈、开关/滑块动画、加宽后的返回手势与页面返回后的滚动位置恢复。
 - 虚拟列表窗口滚动是否平滑、命中区域是否正确、大列表内存/帧率表现。
 - 原生 dialog 模糊遮罩/进出场动画与 Confirmation Overlay。
@@ -77,7 +77,7 @@
 
 ```
 Cargo.toml / Cargo.lock   Rust no_std 模块与 Aeris UI 依赖
-Canopus.toml              10 Pro 3.101.043 target、版本 1.2.4 / versionCode 8
+Canopus.toml              10 Pro 3.101.043 target、版本 1.2.5 / versionCode 9
 src/lib.rs                模块入口与纯逻辑模块
 src/native.rs             Canopus 描述符、Launcher 原生页面与生命周期
 src/app.rs                文件系统、书库、阅读进度、KV、亮屏锁、MRT1 传输
@@ -85,7 +85,7 @@ src/ui.rs                 Aeris UI 页面、路由、弹窗、浮层与动画
 src/layout.rs             阅读区几何、书库虚拟窗口与纯逻辑回归测试
 src/text.rs / protocol.rs / model.rs  单元可测的核心逻辑
 companion/                AstroBox Rust/WASI 传书插件
-assets/mireader_icon.bin  LVGL v9 ARGB8888 Launcher 图标
+assets/mireader_icon.bin  自定义 LVGL v9 图标资源（1.2.5 暂不用于 Launcher 注册）
 vendor/                   本地 Aeris UI 补丁（加宽原生返回手势边缘）与 rolling-digits
 tools/                    协议/图标回归与插件打包
 .github/workflows/        GitHub Actions 自动构建

@@ -5,12 +5,20 @@
 ## 目标与版本
 
 - 唯一打包 target：`xiaomi-band-10-pro-3.101.043`（小米手环 10 Pro，固件 3.101.043）。
-- 模块使用 **Rust `no_std` Canopus ABI 2 + Aeris UI 组件库**，当前版本 `1.2.4` / `versionCode 8`；描述符 `module_version` 已同步为 `1.2.4`。
+- 模块使用 **Rust `no_std` Canopus ABI 2 + Aeris UI 组件库**，当前版本 `1.2.5` / `versionCode 9`；描述符 `module_version` 已同步为 `1.2.5`。
 - 依赖：
   - Canopus：`b12b70d35b74f7bfabb447517aa77afbc4dd2746`
   - Aeris UI：`749f67e5ffe85a80fcc1b67872469bfac38acfcd`，feature `band-10-pro`
   - 本地 vendored Aeris UI 仅修改 `src/device/router.rs` 返回手势边缘宽度，记录见 `vendor/aeris-ui/PATCHES.md`；上游许可证保留在 `vendor/*/LICENSE`。
 - 未修改固件、Supervisor、Manager 或启动链。
+
+## 1.2.5 Launcher 入口缺失排查
+
+- 真机反馈：1.2.4 安装、重启并激活后模块运行，但应用列表没有“墨阅”，模块详情也没有错误。此前文档中的本地/CI 校验不构成 Launcher 注册验收。
+- 已核对官方 `native-app-demo`、Supervisor 发布源码、ELF 构造函数和描述符重定位：当前发布回调、原生页数组及描述符结构与官方路径一致。
+- 1.2.5 将 Launcher 注册图标改为官方示例的系统资源 `/resource/app/launcher/compass.bin`，移除运行时自定义图标写入，隔离自定义图标解码/资源路径对 `app_launcher_add` 的影响。应用名称仍为“墨阅”，阅读器 UI 未改变。
+- `query` 状态增加 `READY` 与实际进入过的 `PUBLISH_STAGE`，便于区分回调未执行与已执行；本地无真机读取结果。
+- **这是一项有明确判别目的的隔离修订，不是已证实的 Launcher 修复**：出现入口则指向自定义图标资源链；仍无入口则继续检查 Supervisor/固件发布与 Launcher 列表。
 
 ## 1.2.4 流畅度与返回修复
 
@@ -45,14 +53,14 @@
   - `dialog::confirm_in` 原生模糊/淡入确认弹窗与自动取消按钮；
   - `confirmation_overlay` 结果浮层（成功、文件夹非空、旧 FS 不支持等）。
 - **保留业务逻辑**：嵌套目录、文件夹优先排序、新建文件夹自动编号、管理模式逐项确认删除、UTF-8 分块/CRLF/BOM/Tab 归一化、阅读进度与滚动位置、亮屏锁、翻页振动、MRT1 无线传书、CRC32、原子替换、通知、CanopusConnect 运行时检测。
-- **Launcher 图标**：保持 117×117 LVGL v9 ARGB8888 `.bin`（12 字节头，magic `0x19`、format `0x10`、stride 468、54,768 字节）。
+- **图标资源**：包内继续保留 117×117 LVGL v9 ARGB8888 自定义 `.bin`（12 字节头，magic `0x19`、format `0x10`、stride 468、54,768 字节）；1.2.5 的 Launcher 注册使用系统 `compass.bin`，不读取该自定义资源。
 
 ## 已完成的本地静态/单元验证
 
 - `make test`：Rust 9 个核心单元测试（UTF-8 安全截断/C 字符串终止、阅读区几何、全像素偏移的书库窗口覆盖、排序、协议帧/CRC/路径）、Python 协议与图标回归、companion 2 个单元测试全部通过。
 - `make check`（`CANOPUS_TARGET_ID=xiaomi-band-10-pro-3.101.043`）：设备目标 `cargo check` 通过。
 - 设备目标 `cargo clippy --target thumbv8m.main-none-eabi --no-default-features --features device -- -D warnings`：通过。
-- 本地 `canopus package --manifest Canopus.toml --build` 与 `canopus package verify dist/mireader-1.2.4.canopus`：通过，16 sections、716,708 resident bytes、0 undefined、3,553 relocs、1 ctors、1 dtors；包 828,928 bytes。
+- 本地 `canopus package --manifest Canopus.toml --build` 与 `canopus package verify dist/mireader-1.2.5.canopus`：通过，16 sections、661,800 resident bytes、0 undefined、3,537 relocs、1 ctors、1 dtors；包 773,632 bytes。
 - 以上只证明纯逻辑、目标编译/链接与包结构结果；**交付仍以 GitHub Actions 本次运行上传的 artifact 为准**。
 
 ## 自动化构建（GitHub Actions）
@@ -63,9 +71,9 @@
   2. 从 Canopus `b12b70d3` 构建 `canopus` CLI；
   3. `make test`；
   4. `make check` 与设备 `cargo clippy -D warnings`；
-  5. `canopus package --manifest Canopus.toml --build` 并校验 `dist/mireader-1.2.4.canopus`；
+  5. `canopus package --manifest Canopus.toml --build` 并校验 `dist/mireader-1.2.5.canopus`；
   6. 构建并打包传书插件 `dist/mireader-sender-1.1.0.abp`；
-  7. 上传 `mireader-1.2.4` artifact（`.canopus`、`.abp`、`mireader.elf`）。
+  7. 上传 `mireader-1.2.5` artifact（`.canopus`、`.abp`、`mireader.elf`）。
 - **构建产物以 GitHub Actions 本次运行上传的 artifact 为准，本文档不粘贴本地 ELF/包哈希。**
 
 ## 尚未验证（必须在真机确认）

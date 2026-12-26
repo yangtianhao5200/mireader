@@ -371,19 +371,6 @@ fn write_full(fd: i32, mut data: &[u8]) -> Result<(), i32> {
     Ok(())
 }
 
-/// Writes the whole buffer, looping over short firmware writes and syncing
-/// before close. Used for files such as the launcher icon that are written
-/// in a single large call.
-pub fn write_file(path: &str, data: &[u8]) -> Result<(), i32> {
-    let fd = fs_open(path, FS_WRITE | FS_CREATE | FS_TRUNC)?;
-    let result = write_full(fd, data);
-    if result.is_ok() {
-        fs_sync(fd);
-    }
-    fs_close(fd);
-    result
-}
-
 // ---- KV string helpers --------------------------------------------------
 
 fn kv_get_string(key: &str, out: &mut [u8]) -> Result<(), i32> {

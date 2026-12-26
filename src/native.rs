@@ -15,9 +15,10 @@ use canopus_target_private::firmware_page_descriptor;
 use crate::{app, ui};
 
 const APP_NAME: &core::ffi::CStr = c"墨阅";
-const APP_ICON: &core::ffi::CStr = c"/data/canopus/m.mireader/mireader_icon.bin";
-const ICON_FILE: &str = "mireader_icon.bin";
-const ICON_BYTES: &[u8] = include_bytes!("../assets/mireader_icon.bin");
+// Keep Launcher publication independent of module resource decoding. This is
+// the same stock icon used by Canopus' native-app-demo. The branded resource
+// remains packaged, but is not allowed to decide whether the app gets an entry.
+const APP_ICON: &core::ffi::CStr = c"/resource/app/launcher/compass.bin";
 const PAGE_NAME: &[u8] = b"mireader\0";
 const MAGIC: u32 = 0x4d49_4552; // "MIER"
 
@@ -25,6 +26,8 @@ static ACTIVE: AtomicBool = AtomicBool::new(false);
 static READY: AtomicBool = AtomicBool::new(false);
 static APP_ID: AtomicU32 = AtomicU32::new(0);
 static LAST_ERROR: AtomicU32 = AtomicU32::new(0);
+// Last publication stage actually entered (not merely requested by Supervisor).
+static PUBLISH_STAGE: AtomicU32 = AtomicU32::new(0);
 
 static mut PAGE: firmware_page_descriptor = unsafe { core::mem::zeroed() };
 static mut LIVE: *mut firmware_page_descriptor = null_mut();
@@ -44,6 +47,7 @@ pub extern "C" fn canopus_mod_prepare(ctx: *const ContextV1) -> i32 {
     ACTIVE.store(false, Ordering::Release);
     READY.store(false, Ordering::Release);
     LAST_ERROR.store(0, Ordering::Release);
+    PUBLISH_STAGE.store(0, Ordering::Release);
     0
 }
 
@@ -92,6 +96,8 @@ extern "C" fn query(writer: *mut StatusWriterV1) -> i32 {
         || !unsafe { status_put_u32(writer, ACTIVE.load(Ordering::Acquire) as u32) }
         || !unsafe { status_put_u32(writer, LAST_ERROR.load(Ordering::Acquire)) }
         || !unsafe { status_put_u32(writer, APP_ID.load(Ordering::Acquire)) }
+        || !unsafe { status_put_u32(writer, READY.load(Ordering::Acquire) as u32) }
+        || !unsafe { status_put_u32(writer, PUBLISH_STAGE.load(Ordering::Acquire)) }
     {
         return -1;
     }
@@ -191,6 +197,7 @@ extern "C" fn system_back(page: *mut firmware_page_descriptor, payload: *const u
 
 #[no_mangle]
 pub extern "C" fn canopus_mod_publish_native_app_stage(ctx: *const ContextV1, stage: u32) -> i32 {
+    PUBLISH_STAGE.store(stage, Ordering::Release);
     let result = unsafe { install_stage(ctx, stage) }
         .map(|()| 0)
         .unwrap_or_else(|error| error);
@@ -217,27 +224,11 @@ unsafe fn install_stage(ctx: *const ContextV1, stage: u32) -> Result<(), i32> {
                 (*page).on_ui_destroy = destroy_ui as *const () as *mut c_void;
                 firmware_back::install(page, system_back);
             }
-            // Package resources normally land in the module data dir. Write it
-            // again from the embedded copy if extraction did not happen, so the
-            // launcher icon path is always valid.
-            let c = ctx.cast::<canopus_abi::CanopusContext>();
-            let icon_ok = || {
-                canopus_runtime::fs::stat(c, ICON_FILE)
-                    .is_ok_and(|stat| stat.size as usize == ICON_BYTES.len())
-            };
-            if !icon_ok() {
-                let _ = app::write_file(ICON_FILE, ICON_BYTES);
-            }
-            let icon = if icon_ok() {
-                APP_ICON.as_ptr()
-            } else {
-                core::ptr::null()
-            };
             let entries: [*mut c_void; 1] = [page.cast::<c_void>()];
             let entry = AppEntryV1 {
                 struct_size: size_of::<AppEntryV1>() as u32,
                 label: APP_NAME.as_ptr(),
-                icon,
+                icon: APP_ICON.as_ptr(),
                 pages: entries.as_ptr(),
                 page_count: 1,
             };
@@ -278,7 +269,7 @@ pub static canopus_module_descriptor: ModuleDescriptorV1 = ModuleDescriptorV1 {
         | FLAG_REQUIRES_UI_DISPATCHER
         | FLAG_APP_UNREGISTER_REBOOT_REQUIRED,
     module_id: pack(b"mireader"),
-    module_version: pack(b"1.2.4"),
+    module_version: pack(b"1.2.5"),
     build_id: pack(b"aeris-ui-txt-reader"),
     target_id: pack(env!("CANOPUS_TARGET_ID").as_bytes()),
     prepare: Some(canopus_mod_prepare),
